@@ -15,11 +15,16 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import android.app.WallpaperManager
+import android.graphics.drawable.BitmapDrawable
+import java.io.File
+import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
 
 class MainActivity: FlutterActivity() {
     private val channelName = "com.jgeek00.adguard_home_manager/locale"
     private val localNetworkChannelName = "com.jgeek00.adguard_home_manager/local_network"
+    private val wallpaperChannelName = "com.jgeek00.adguard_home_manager/wallpaper"
     private val installedAppsChannelName = "com.jgeek00.adguard_home_manager/installed_apps"
 
     // String literal on purpose: the constant only exists in API 37 SDK and
@@ -67,6 +72,64 @@ class MainActivity: FlutterActivity() {
             when (call.method) {
                 "isGranted" -> result.success(isLocalNetworkGranted())
                 "request" -> requestLocalNetworkPermission(result)
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            wallpaperChannelName
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getSystemWallpaper" -> Thread {
+                    val out = File(cacheDir, "system_wallpaper.png")
+                    var ok = false
+                    try {
+                        val wm = WallpaperManager.getInstance(applicationContext)
+                        val drawable = wm.drawable
+                            ?: throw IllegalStateException("no wallpaper")
+                        val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
+                            drawable.bitmap
+                        } else {
+                            val w = drawable.intrinsicWidth.coerceAtLeast(1)
+                            val h = drawable.intrinsicHeight.coerceAtLeast(1)
+                            val created = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            val canvas = Canvas(created)
+                            drawable.setBounds(0, 0, w, h)
+                            drawable.draw(canvas)
+                            created
+                        }
+                        FileOutputStream(out).use {
+                            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, it)
+                        }
+                        ok = out.length() > 1024
+                    } catch (t: Throwable) {
+                        ok = false
+                    }
+
+                    // WallpaperManager 拿不到（MIUI/HyperOS 常见）就用 root 直接读系统壁纸文件
+                    var finalPath = out.absolutePath
+                    if (!ok) {
+                        val rootPath = copySystemWallpaperWithRoot(out)
+                        if (rootPath != null) {
+                            ok = true
+                            finalPath = rootPath
+                        }
+                    }
+
+                    runOnUiThread {
+                        if (ok) {
+                            result.success(finalPath)
+                        } else {
+                            result.error(
+                                "WALLPAPER_FAILED",
+                                if (lastWallpaperError.isEmpty()) "root read failed"
+                                else lastWallpaperError,
+                                null,
+                            )
+                        }
+                    }
+                }.start()
                 else -> result.notImplemented()
             }
         }
@@ -206,5 +269,54 @@ class MainActivity: FlutterActivity() {
         } else {
             LocaleList.forLanguageTags(tag)
         }
+    }
+
+    /// 用 root 直接读取系统壁纸文件并转成 PNG。
+    /// MIUI/HyperOS 上普通应用拿不到 WallpaperManager，但壁纸文件一直在。
+    /// 同时把尝试过程写进 [lastWallpaperError]，方便定位失败原因。
+    private var lastWallpaperError: String = ""
+
+    private fun copySystemWallpaperWithRoot(out: File): String? {
+        // 先试应用缓存目录；不行再退到外部私有目录（/sdcard/Android/data/<pkg>/files）
+        val targets = listOfNotNull(
+            out,
+            File(getExternalFilesDir(null) ?: cacheDir, "system_wallpaper.png"),
+        )
+        val candidates = listOf(
+            "/data/system/theme/wallpaper",
+            "/data/system/theme_magic/wallpaper",
+            "/data/system/users/0/wallpaper_orig",
+            "/data/system/users/0/wallpaper",
+        )
+        val diag = StringBuilder()
+        for (target in targets) {
+            for (src in candidates) {
+                try {
+                    target.delete()
+                    val cmd = "cat '" + src + "' > '" + target.absolutePath +
+                        "' && chmod 644 '" + target.absolutePath + "'"
+                    val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+                    val code = proc.waitFor()
+                    val size = if (target.exists()) target.length() else 0L
+                    diag.append(src).append(": exit=").append(code)
+                        .append(" size=").append(size).append("; ")
+                    if (code != 0 || size < 1024) continue
+                    val bmp = android.graphics.BitmapFactory.decodeFile(target.absolutePath)
+                    if (bmp == null) {
+                        diag.append("decode=fail; ")
+                        continue
+                    }
+                    FileOutputStream(target).use {
+                        bmp.compress(Bitmap.CompressFormat.PNG, 92, it)
+                    }
+                    lastWallpaperError = diag.toString()
+                    if (target.length() > 1024) return target.absolutePath
+                } catch (t: Throwable) {
+                    diag.append(src).append(": ").append(t.message).append("; ")
+                }
+            }
+        }
+        lastWallpaperError = diag.toString()
+        return null
     }
 }
