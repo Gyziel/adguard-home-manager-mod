@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import 'package:adguard_home_manager/l10n/app_localizations.dart';
 
 import 'package:adguard_home_manager/screens/settings/dns/dns.dart';
-import 'package:adguard_home_manager/screens/settings/module/app_allowlist_modal.dart';
 import 'package:adguard_home_manager/widgets/section_label.dart';
 import 'package:adguard_home_manager/widgets/custom_list_tile.dart';
 import 'package:adguard_home_manager/functions/snackbar.dart';
@@ -13,6 +12,7 @@ import 'package:adguard_home_manager/providers/status_provider.dart';
 import 'package:adguard_home_manager/providers/servers_provider.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/services/module_config_service.dart';
+import 'package:adguard_home_manager/services/wallpaper_service.dart';
 
 class Settings extends StatefulWidget {
   const Settings({super.key});
@@ -222,17 +222,170 @@ class _SettingsWidgetState extends State<Settings> {
     );
   }
 
-  Future<void> _openAppAllowlist() async {
-    await showModalBottomSheet(
+  Future<void> _showWallpaperSheet(bool isZh) async {
+    final appConfigProvider =
+        Provider.of<AppConfigProvider>(context, listen: false);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final choice = await showModalBottomSheet<String>(
       context: context,
-      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.5),
-      builder: (ctx) => const AppAllowlistModal(),
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (ctx) => SafeArea(
+        child: Container(
+          margin: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Theme.of(ctx).colorScheme.surface,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 6),
+              ListTile(
+                leading: const Icon(Icons.format_color_reset_rounded),
+                title: Text(isZh ? '不使用壁纸' : 'No wallpaper'),
+                onTap: () => Navigator.pop(ctx, 'none'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.smartphone_rounded),
+                title: Text(isZh ? '跟随桌面壁纸' : 'Use desktop wallpaper'),
+                subtitle: Text(
+                  isZh ? '读取系统当前壁纸作为背景' : 'Read the system wallpaper',
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                onTap: () => Navigator.pop(ctx, 'system'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded),
+                title: Text(isZh ? '从相册选择图片' : 'Pick an image'),
+                subtitle: Text(
+                  isZh ? '支持任意尺寸，自动铺满并压暗' : 'Any size, cover + dimmed',
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                onTap: () => Navigator.pop(ctx, 'custom'),
+              ),
+              const SizedBox(height: 6),
+            ],
+          ),
+        ),
+      ),
     );
-    if (mounted) {
-      _loadDiagnostics(forceRefresh: true);
+
+    if (!mounted || choice == null) return;
+
+    if (choice == 'none') {
+      await appConfigProvider.setWallpaper(mode: 'none');
+      return;
     }
+
+    String? path;
+    if (choice == 'system') {
+      path = await WallpaperService.loadSystemWallpaper();
+    } else {
+      path = await WallpaperService.pickFromGallery();
+    }
+
+    if (!mounted) return;
+    if (path == null) {
+      showSnackbar(
+        appConfigProvider: appConfigProvider,
+        label: choice == 'system'
+            ? (isZh
+                ? '读不到桌面壁纸：${WallpaperService.lastError ?? '未知原因'}'
+                : 'Wallpaper read failed: ${WallpaperService.lastError ?? 'unknown'}')
+            : (isZh ? '没有取到可用图片' : 'No usable image'),
+        color: Colors.red,
+      );
+      return;
+    }
+
+    await appConfigProvider.setWallpaper(mode: choice, path: path);
+    if (!mounted) return;
+    showSnackbar(
+      appConfigProvider: appConfigProvider,
+      label: isZh ? '壁纸已更新' : 'Wallpaper updated',
+      color: Colors.green,
+    );
+    // isDark 仅用于保持主题感知，避免未使用变量
+    assert(isDark || !isDark);
+  }
+
+  Future<void> _showWallpaperTuningSheet(bool isZh) async {
+    final appConfigProvider =
+        Provider.of<AppConfigProvider>(context, listen: false);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final blur = appConfigProvider.wallpaperBlur;
+          final dim = appConfigProvider.wallpaperDim;
+          return SafeArea(
+            child: Container(
+              margin: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+              decoration: BoxDecoration(
+                color: Theme.of(ctx).colorScheme.surface,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isZh ? '背景模糊与压暗' : 'Background blur & dim',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    isZh ? '模糊 ${blur.toStringAsFixed(0)}' : 'Blur ${blur.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  Slider(
+                    value: blur.clamp(0, 24),
+                    max: 24,
+                    divisions: 24,
+                    onChanged: (v) {
+                      appConfigProvider.setWallpaperTuning(blur: v);
+                      setSheetState(() {});
+                    },
+                  ),
+                  Text(
+                    isZh
+                        ? '压暗 ${(dim * 100).toStringAsFixed(0)}%'
+                        : 'Dim ${(dim * 100).toStringAsFixed(0)}%',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  Slider(
+                    value: dim.clamp(0, 0.9),
+                    max: 0.9,
+                    divisions: 18,
+                    onChanged: (v) {
+                      appConfigProvider.setWallpaperTuning(dim: v);
+                      setSheetState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(isZh ? '完成' : 'Done'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _showProxyUrlModal(bool isZh) async {
@@ -441,7 +594,6 @@ class _SettingsWidgetState extends State<Settings> {
     final appConfigProvider = Provider.of<AppConfigProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
-    final allowlistCount = (_diag['allowlistCount'] as int?) ?? 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -450,6 +602,28 @@ class _SettingsWidgetState extends State<Settings> {
       ),
       body: ListView(
         children: [
+          SectionLabel(label: isZh ? '外观' : 'Appearance'),
+          CustomListTile(
+            icon: Icons.wallpaper_rounded,
+            title: isZh ? '壁纸' : 'Wallpaper',
+            subtitle: switch (appConfigProvider.wallpaperMode) {
+              'custom' => isZh ? '自定义图片' : 'Custom image',
+              'system' => isZh ? '跟随桌面壁纸' : 'Desktop wallpaper',
+              _ => isZh ? '未设置（纯色背景）' : 'None (solid background)',
+            },
+            onTap: () => _showWallpaperSheet(isZh),
+            trailing: const Icon(Icons.chevron_right_rounded),
+          ),
+          if (appConfigProvider.wallpaperMode != 'none')
+            CustomListTile(
+              icon: Icons.blur_on_rounded,
+              title: isZh ? '背景模糊与压暗' : 'Background blur & dim',
+              subtitle: isZh
+                  ? '模糊 ${appConfigProvider.wallpaperBlur.toStringAsFixed(0)} · 压暗 ${(appConfigProvider.wallpaperDim * 100).toStringAsFixed(0)}%'
+                  : 'Blur ${appConfigProvider.wallpaperBlur.toStringAsFixed(0)} · Dim ${(appConfigProvider.wallpaperDim * 100).toStringAsFixed(0)}%',
+              onTap: () => _showWallpaperTuningSheet(isZh),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
           SectionLabel(label: isZh ? '模块与核心' : 'Module & Core'),
           CustomListTile(
             icon: Icons.health_and_safety_rounded,
@@ -457,19 +631,6 @@ class _SettingsWidgetState extends State<Settings> {
             subtitle:
                 _buildDiagSummary(appConfigProvider.moduleHttpAddress, isZh),
             onTap: () => _showLogsAndDiagModal(isZh),
-            trailing: const Icon(Icons.chevron_right_rounded),
-          ),
-          CustomListTile(
-            icon: Icons.apps_rounded,
-            title: isZh ? '分应用开关（应用白名单）' : 'Per-App Bypass (Allowlist)',
-            subtitle: isZh
-                ? (allowlistCount > 0
-                    ? '已放行 $allowlistCount 个应用不走去广告过滤'
-                    : '指定部分应用直接放行、不经过去广告过滤')
-                : (allowlistCount > 0
-                    ? '$allowlistCount apps bypassed'
-                    : 'Bypass ad filtering for selected apps'),
-            onTap: _openAppAllowlist,
             trailing: const Icon(Icons.chevron_right_rounded),
           ),
           CustomListTile(

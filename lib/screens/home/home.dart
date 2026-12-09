@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:adguard_home_manager/l10n/app_localizations.dart';
 
+import 'package:adguard_home_manager/screens/home/stats_chart_card.dart';
 import 'package:adguard_home_manager/screens/home/summary_cards.dart';
 import 'package:adguard_home_manager/screens/home/protection_switch.dart';
 import 'package:adguard_home_manager/services/module_config_service.dart';
@@ -113,9 +114,11 @@ class _HomeState extends State<Home> {
             ),
           LoadStatus.loaded => ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(top: 8, bottom: 24),
+              padding: const EdgeInsets.only(top: 8, bottom: 96),
               children: const [
                 ProtectionSwitch(),
+                SizedBox(height: 8),
+                HomeStatsChartCard(),
                 HomeSummaryCards(),
               ],
             ),

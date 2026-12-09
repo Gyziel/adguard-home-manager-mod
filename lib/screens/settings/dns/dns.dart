@@ -1,7 +1,6 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:adguard_home_manager/l10n/app_localizations.dart';
 
@@ -39,6 +38,7 @@ class _DnsSettingsState extends State<DnsSettings> {
   String _blockingMode = 'default';
   bool _optimisticCache = true;
   bool _disableIpv6 = false;
+  bool _stripEch = true;
   bool _enableDnssec = false;
   bool _enableEdns = false;
   bool _userModified = false;
@@ -83,6 +83,7 @@ class _DnsSettingsState extends State<DnsSettings> {
     _blockingMode = info.blockingMode == 'strong' ? 'strong' : 'default';
     _optimisticCache = info.cacheOptimistic ?? true;
     _disableIpv6 = info.disableIpv6;
+    _stripEch = info.stripEch ?? true;
     _enableDnssec = info.dnssecEnabled;
     _enableEdns = info.ednsCsEnabled;
   }
@@ -93,26 +94,6 @@ class _DnsSettingsState extends State<DnsSettings> {
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
-  }
-
-  Future<void> _applyPreset({
-    required List<String> upstreams,
-    required List<String> bootstraps,
-    List<String>? fallbacks,
-    required String mode,
-    required String presetName,
-  }) async {
-    HapticFeedback.lightImpact();
-    setState(() {
-      _userModified = true;
-      _upstreamController.text = upstreams.join('\n');
-      _bootstrapController.text = bootstraps.join('\n');
-      if (fallbacks != null) {
-        _fallbackController.text = fallbacks.join('\n');
-      }
-      _upstreamMode = mode;
-    });
-    await _saveAll(silent: true, customSuccessLabel: '已应用并保存「$presetName」');
   }
 
   Future<void> _saveAll({
@@ -158,6 +139,7 @@ class _DnsSettingsState extends State<DnsSettings> {
       'edns_cs_enabled': _enableEdns,
       'dnssec_enabled': _enableDnssec,
       'disable_ipv6': _disableIpv6,
+      'strip_ech': _stripEch,
       'cache_optimistic': _optimisticCache,
       // 保留后端原有高级数值参数，无需用户在手机上手填
       if (info?.cacheSize != null) 'cache_size': info!.cacheSize,
@@ -264,117 +246,6 @@ class _DnsSettingsState extends State<DnsSettings> {
                 return ListView(
                   padding: const EdgeInsets.only(bottom: 28),
                   children: [
-                    SectionLabel(
-                      label: isZh
-                          ? '一键加密 DNS 预设（国内外通用）'
-                          : 'Quick Encrypted DNS Presets',
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ActionChip(
-                            avatar: const Icon(Icons.flash_on_rounded, size: 16),
-                            label: Text(
-                              isZh
-                                  ? '国内极速 (阿里 + 腾讯 DoH)'
-                                  : 'CN Fast (AliDNS + DNSPod)',
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
-                            onPressed: () => _applyPreset(
-                              presetName: isZh
-                                  ? '国内极速 (阿里 + 腾讯)'
-                                  : 'CN Fast (AliDNS + DNSPod)',
-                              upstreams: const [
-                                'https://223.5.5.5/dns-query',
-                                'https://1.12.12.12/dns-query',
-                              ],
-                              bootstraps: const [
-                                '223.5.5.5',
-                                '119.29.29.29',
-                                '223.6.6.6',
-                                '1.1.1.1',
-                                '8.8.8.8',
-                              ],
-                              fallbacks: const [
-                                'https://223.5.5.5/dns-query',
-                                'https://223.6.6.6/dns-query',
-                                'https://1.12.12.12/dns-query',
-                                'https://1.1.1.1/dns-query',
-                                'https://8.8.8.8/dns-query',
-                              ],
-                              mode: 'parallel',
-                            ),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Icons.public_rounded, size: 16),
-                            label: Text(
-                              isZh
-                                  ? '海外优选 (CF + Google + 境内政务分流)'
-                                  : 'Global Fast (CF + Google + CN Split)',
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
-                            onPressed: () => _applyPreset(
-                              presetName: isZh
-                                  ? '海外优选 (CF + Google + 境内政务分流)'
-                                  : 'Global Fast (CF + Google)',
-                              upstreams: const [
-                                '[/gov.cn/edu.cn/12306.cn/]https://223.5.5.5/dns-query',
-                                '[/gov.cn/edu.cn/12306.cn/]https://1.12.12.12/dns-query',
-                                'https://1.1.1.1/dns-query',
-                                'https://1.0.0.1/dns-query',
-                                'https://8.8.8.8/dns-query',
-                                'https://9.9.9.9/dns-query',
-                              ],
-                              bootstraps: const [
-                                '1.1.1.1',
-                                '1.0.0.1',
-                                '8.8.8.8',
-                                '9.9.9.9',
-                                '223.5.5.5',
-                                '119.29.29.29',
-                              ],
-                              fallbacks: const [
-                                'https://1.1.1.1/dns-query',
-                                'https://1.0.0.1/dns-query',
-                                'https://8.8.8.8/dns-query',
-                                'https://8.8.4.4/dns-query',
-                                'https://9.9.9.9/dns-query',
-                                'https://223.5.5.5/dns-query',
-                                'https://1.12.12.12/dns-query',
-                              ],
-                              mode: 'parallel',
-                            ),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Icons.shield_outlined, size: 16),
-                            label: Text(
-                              isZh
-                                  ? '海外纯净隐私 (Quad9 + Mullvad)'
-                                  : 'Global Privacy (Quad9 + Mullvad)',
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
-                            onPressed: () => _applyPreset(
-                              presetName: isZh
-                                  ? '海外纯净隐私 (Quad9 + Mullvad)'
-                                  : 'Global Privacy (Quad9 + Mullvad)',
-                              upstreams: const [
-                                'https://9.9.9.9/dns-query',
-                                'https://dns.mullvad.net/dns-query',
-                              ],
-                              bootstraps: const [
-                                '9.9.9.9',
-                                '1.1.1.1',
-                              ],
-                              mode: 'parallel',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                     SectionLabel(
                       label: AppLocalizations.of(context)!.upstreamDns,
                       padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
@@ -531,6 +402,43 @@ class _DnsSettingsState extends State<DnsSettings> {
                         },
                       ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            _blockingMode == 'strong'
+                                ? Icons.security_rounded
+                                : Icons.shield_outlined,
+                            size: 15,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant
+                                .withValues(alpha: 0.9),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _blockingMode == 'strong'
+                                  ? (isZh
+                                      ? '命中规则时直接返回 REFUSED 拒绝连接，并按 SNI 重置已建立的 TLS 连接；拦截更彻底，个别 App 会提示网络错误。'
+                                      : 'Matched queries get REFUSED and established TLS connections are reset by SNI. Stronger blocking, some apps may show network errors.')
+                                  : (isZh
+                                      ? '命中规则时返回 0.0.0.0 / ::，客户端把它当作正常应答；兼容性最好，但部分 App 会重试或改走其它解析。'
+                                      : 'Matched queries get 0.0.0.0 / ::, treated as normal answers by clients. Best compatibility, but some apps retry or fall back.'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.35,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     CustomSwitchListTile(
                       value: _optimisticCache,
                       onChanged: (v) {
@@ -556,6 +464,21 @@ class _DnsSettingsState extends State<DnsSettings> {
                       title: AppLocalizations.of(context)!.disableResolvingIpv6,
                       subtitle: AppLocalizations.of(context)!
                           .disableResolvingIpv6Description,
+                    ),
+                    CustomSwitchListTile(
+                      value: _stripEch,
+                      onChanged: (v) {
+                        setState(() {
+                          _userModified = true;
+                          _stripEch = v;
+                        });
+                        _saveAll(silent: true);
+                      },
+                      title:
+                          isZh ? '剥离 ECH（隐藏 HTTPS 记录）' : 'Strip ECH',
+                      subtitle: isZh
+                          ? '拦截走队列的 v6 查询时，HTTPS / SVCB 记录整条不返回，逼客户端退回明文 SNI'
+                          : 'Drop HTTPS / SVCB answers for queued v6 queries so clients fall back to plain SNI',
                     ),
                     CustomSwitchListTile(
                       value: _enableDnssec,
