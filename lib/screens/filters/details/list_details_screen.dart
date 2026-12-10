@@ -19,6 +19,9 @@ import 'package:adguard_home_manager/classes/process_modal.dart';
 import 'package:adguard_home_manager/functions/snackbar.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/models/filtering.dart';
+import 'package:adguard_home_manager/widgets/glass_page.dart';
+import 'package:adguard_home_manager/widgets/glass_app_bar.dart';
+import 'package:adguard_home_manager/widgets/glass_fab.dart';
 
 class ListDetailsScreen extends StatefulWidget {
   final int listId;
@@ -197,8 +200,10 @@ class _ListDetailsScreenState extends State<ListDetailsScreen> {
     }
     else {
       return Dialog.fullscreen(
-        child: Scaffold(
+        child: GlassPage(child: Scaffold(
           appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            flexibleSpace: const GlassBarBackdrop(),
             title: Text(AppLocalizations.of(context)!.listDetails),
             actions: list != null 
               ? [
@@ -238,7 +243,8 @@ class _ListDetailsScreenState extends State<ListDetailsScreen> {
                       ? 70 : (Platform.isIOS ? 40 : 20)
                     : -70,
                   right: 20,
-                  child: FloatingActionButton(
+                  child: GlassFab(
+                    size: 56,
                     onPressed: () => updateList(
                       action: list!.enabled == true
                         ? FilteringListActions.disable
@@ -255,7 +261,7 @@ class _ListDetailsScreenState extends State<ListDetailsScreen> {
               ],
             ),
           ),
-        ),
+        )),
       );
     }
   }
@@ -395,33 +401,19 @@ class _Actions extends StatelessWidget {
     return Row(
       children: [
         IconButton(
-          onPressed: () => {
-            if (width > 700 || !(Platform.isAndroid || Platform.isIOS)) {
-              showDialog(
-                context: context, 
-                builder: (ctx) => AddListModal(
-                  list: list,
-                  type: type,
-                  onEdit: ({required Filter list, required String type}) async => updateList(FilteringListActions.edit, list),
-                  dialog: true,
-                ),
-              )
-            }
-            else {
-              showModalBottomSheet(
-                context: context, 
-                useRootNavigator: true,
-                builder: (ctx) => AddListModal(
-                  list: list,
-                  type: type,
-                  onEdit: ({required Filter list, required String type}) async => updateList(FilteringListActions.edit, list),
-                  dialog: false,
-                ),
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent
-              )
-            }
-          }, 
+          onPressed: () {
+            showDialog(
+              context: context,
+              barrierColor: Colors.black.withValues(alpha: 0.45),
+              builder: (ctx) => AddListModal(
+                list: list,
+                type: type,
+                onEdit: ({required Filter list, required String type}) async =>
+                    updateList(FilteringListActions.edit, list),
+                dialog: true,
+              ),
+            );
+          },
           icon: const Icon(Icons.edit),
           tooltip: AppLocalizations.of(context)!.edit,
         ),

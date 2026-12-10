@@ -10,6 +10,8 @@ import 'package:adguard_home_manager/providers/filtering_provider.dart';
 import 'package:adguard_home_manager/constants/enums.dart';
 import 'package:adguard_home_manager/models/filtering.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
+import 'package:adguard_home_manager/widgets/glass_app_bar.dart';
+import 'package:adguard_home_manager/widgets/wallpaper_background.dart';
 
 class FiltersTabsView extends StatefulWidget {
   final AppConfigProvider appConfigProvider;
@@ -68,7 +70,10 @@ class _FiltersTabsViewState extends State<FiltersTabsView>
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
+      backgroundColor: wallpaperScaffoldColor(context),
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        flexibleSpace: const GlassBarBackdrop(),
         title: Text(l10n.filters),
         centerTitle: false,
         actions: widget.actions,

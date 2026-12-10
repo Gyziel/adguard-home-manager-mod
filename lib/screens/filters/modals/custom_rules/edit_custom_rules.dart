@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:adguard_home_manager/l10n/app_localizations.dart';
 
 import 'package:adguard_home_manager/providers/filtering_provider.dart';
+import 'package:adguard_home_manager/widgets/glass_dialog.dart';
+import 'package:adguard_home_manager/widgets/glass_page.dart';
 
 class EditCustomRules extends StatefulWidget {
   final bool fullScreen;
@@ -35,12 +37,18 @@ class _EditCustomRulesState extends State<EditCustomRules> {
   Widget build(BuildContext context) {
     if (widget.fullScreen == true) {
       return Dialog.fullscreen(
+        backgroundColor: Colors.transparent,
+        child: GlassPage(
         child: Material(
+          color: Colors.transparent,
           child: NestedScrollView(
             headerSliverBuilder: (context, innerBoxIsScrolled) => [
               SliverOverlapAbsorber(
                 handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
-                sliver: SliverAppBar.large(
+                sliver: SliverAppBar(
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  scrolledUnderElevation: 0,
                   pinned: true,
                   floating: true,
                   centerTitle: false,
@@ -80,6 +88,7 @@ class _EditCustomRulesState extends State<EditCustomRules> {
               )
             )
           ),
+        ),
         ),
       );
     }
@@ -161,12 +170,13 @@ class _CustomRulesRawEditor extends StatelessWidget {
             child: TextField(
               controller: fieldController,
               decoration: InputDecoration(
+                filled: true,
+                fillColor: Colors.transparent,
                 border: const OutlineInputBorder(
                   borderRadius: BorderRadius.all(
                     Radius.circular(10)
                   )
                 ),
-                labelText: AppLocalizations.of(context)!.rules,
                 floatingLabelBehavior: FloatingLabelBehavior.always
               ),
               autocorrect: false,

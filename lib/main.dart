@@ -21,7 +21,19 @@ import 'package:adguard_home_manager/providers/servers_provider.dart';
 import 'package:adguard_home_manager/constants/colors.dart';
 import 'package:adguard_home_manager/config/globals.dart';
 import 'package:adguard_home_manager/config/theme.dart';
+
 import 'package:adguard_home_manager/services/module_config_service.dart';
+/// 去掉 Android 滚动到边缘时的拉伸/发光提示。
+class NoEdgeGlowScrollBehavior extends MaterialScrollBehavior {
+  const NoEdgeGlowScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -113,15 +125,14 @@ class Main extends StatelessWidget {
       darkSeed: seedColor,
       brightness: brightness,
       builder: (context, lightColors, darkColors) {
-        final hasWallpaper = appConfigProvider.wallpaperMode != 'none';
         final lightTheme = miuixThemeData(lightColors, Brightness.light);
         final darkTheme = miuixThemeData(darkColors, Brightness.dark);
         return MaterialApp(
         title: 'AdGuard Home Manager',
-        theme: hasWallpaper
+        theme: appConfigProvider.wallpaperMode != 'none'
             ? lightTheme.copyWith(scaffoldBackgroundColor: Colors.transparent)
             : lightTheme,
-        darkTheme: hasWallpaper
+        darkTheme: appConfigProvider.wallpaperMode != 'none'
             ? darkTheme.copyWith(scaffoldBackgroundColor: Colors.transparent)
             : darkTheme,
         themeMode: themeMode,
@@ -139,6 +150,7 @@ class Main extends StatelessWidget {
         ],
         scaffoldMessengerKey: scaffoldMessengerKey,
         navigatorKey: globalNavigatorKey,
+        scrollBehavior: const NoEdgeGlowScrollBehavior(),
         builder: (context, child) => WallpaperBackground(
           child: child ?? const SizedBox.shrink(),
         ),
