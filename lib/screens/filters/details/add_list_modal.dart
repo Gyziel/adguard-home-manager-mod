@@ -6,6 +6,7 @@ import 'package:adguard_home_manager/l10n/app_localizations.dart';
 
 
 import 'package:adguard_home_manager/models/filtering.dart';
+import 'package:adguard_home_manager/widgets/glass_dialog.dart';
 
 class AddListModal extends StatelessWidget {
   final String type;
@@ -27,16 +28,19 @@ class AddListModal extends StatelessWidget {
   Widget build(BuildContext context) {
     if (dialog == true) {
       return Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: 400
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 64),
+        child: GlassDialogFrame(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: _Content(
+              list: list,
+              onConfirm: onConfirm,
+              onEdit: onEdit,
+              type: type,
+            ),
           ),
-          child: _Content(
-            list: list,
-            onConfirm: onConfirm,
-            onEdit: onEdit,
-            type: type,
-          )
         ),
       );
     }
@@ -126,7 +130,15 @@ class _ContentState extends State<_Content> {
 
   @override
   Widget build(BuildContext context) {    
-    return Column(
+    return GlassDialogFrame(
+      radius: 28,
+      child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
@@ -253,6 +265,9 @@ class _ContentState extends State<_Content> {
         ),
         if (Platform.isIOS) const SizedBox(height: 16)
       ],
+        ),
+      ),
+      ),
     );
   }
 }

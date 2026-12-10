@@ -11,6 +11,9 @@ import 'package:adguard_home_manager/functions/snackbar.dart';
 import 'package:adguard_home_manager/models/applied_filters.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/providers/logs_provider.dart';
+import 'package:adguard_home_manager/widgets/glass_app_bar.dart';
+import 'package:adguard_home_manager/widgets/glass_chip.dart';
+import 'package:adguard_home_manager/widgets/wallpaper_background.dart';
 
 class Logs extends StatefulWidget {
   const Logs({super.key});
@@ -95,7 +98,10 @@ class _LogsState extends State<Logs> {
     };
 
     return Scaffold(
+      backgroundColor: wallpaperScaffoldColor(context),
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        flexibleSpace: const GlassBarBackdrop(),
         centerTitle: false,
         title: Text(l10n.logs),
         actions: [
@@ -134,22 +140,12 @@ class _LogsState extends State<Logs> {
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(
-                        entry.value,
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
+                    child: GlassChip(
+                      label: entry.value,
                       selected:
                           logsProvider.appliedFilters.selectedResultStatus ==
                               entry.key,
-                      visualDensity: VisualDensity.compact,
-                      showCheckmark: false,
-                      onSelected: (selected) {
-                        if (!selected &&
-                            logsProvider.appliedFilters.selectedResultStatus ==
-                                entry.key) {
-                          return;
-                        }
+                      onTap: () {
                         logsProvider.setSelectedResultStatus(
                           value: entry.key,
                           refetch: true,
@@ -160,15 +156,12 @@ class _LogsState extends State<Logs> {
                 if (logsProvider.appliedFilters.searchText != null)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: const Icon(Icons.search_rounded, size: 16),
-                      label: Text(
-                        logsProvider.appliedFilters.searchText!,
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
-                      deleteIcon: const Icon(Icons.clear, size: 16),
-                      onDeleted: () {
+                    child: GlassChip(
+                      label: logsProvider.appliedFilters.searchText!,
+                      icon: Icons.search_rounded,
+                      selected: true,
+                      onTap: () {},
+                      onDelete: () {
                         logsProvider.setSearchText(null);
                         logsProvider.fetchLogs(showLoading: true);
                       },

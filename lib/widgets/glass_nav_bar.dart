@@ -16,14 +16,7 @@ class GlassNavItem {
   });
 }
 
-/// HyperOS 风格的悬浮「液态玻璃」底栏。
-///
-/// 性能取舍（参考 BakaSU / miuix 的做法，去掉重活）：
-/// - 模糊只覆盖这条窄栏，sigma 固定 8，合成面积小；
-/// - 高光、内阴影、抬升阴影全部用 CustomPainter/BoxShadow 画，不引入额外图层；
-/// - 不做实时折射（需要 shader 抓屏），改用「上缘高光 + 下缘内阴影 + 渐变」
-///   模拟玻璃厚度，视觉接近但开销恒定；
-/// - 滑动页面时由外层关闭模糊，进一步省 GPU。
+/// 浮动胶囊底栏：模糊 + 半透明底，选中项主色高亮。
 class GlassNavBar extends StatelessWidget {
   final List<GlassNavItem> items;
 
@@ -38,70 +31,6 @@ class GlassNavBar extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
 
-    final content = SizedBox(
-      height: height,
-      child: Row(
-        children: [
-          for (final item in items)
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: item.onTap,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOutCubic,
-                      width: 34,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(13),
-                        gradient: item.selected
-                            ? RadialGradient(
-                                colors: [
-                                  colorScheme.primary.withValues(alpha: 0.20),
-                                  colorScheme.primary.withValues(alpha: 0.0),
-                                ],
-                              )
-                            : null,
-                      ),
-                      child: AnimatedScale(
-                        scale: item.selected ? 1.06 : 1.0,
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutBack,
-                        child: Icon(
-                          item.icon,
-                          size: 21,
-                          color: item.selected
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: item.selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: item.selected
-                            ? colorScheme.primary
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-
     return SafeArea(
       top: false,
       child: Padding(
@@ -111,8 +40,8 @@ class GlassNavBar extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: dark ? 0.34 : 0.10),
-                blurRadius: 20,
+                color: Colors.black.withValues(alpha: dark ? 0.28 : 0.08),
+                blurRadius: 18,
                 spreadRadius: -4,
                 offset: const Offset(0, 8),
               ),
@@ -120,191 +49,69 @@ class GlassNavBar extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(radius),
-            // 玻璃层参数固定，选中项变化时 Flutter 直接复用这一层，不重算模糊
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: _GlassLayer(dark: dark, radius: radius),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+              child: ColorFiltered(
+                colorFilter: const ColorFilter.matrix(<double>[
+                  1.32, -0.20, -0.12, 0, 0,
+                  -0.12, 1.30, -0.18, 0, 0,
+                  -0.16, -0.24, 1.40, 0, 0,
+                  0, 0, 0, 1, 0,
+                ]),
+                child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  border: Border.all(
+                    color: colorScheme.outlineVariant
+                        .withValues(alpha: dark ? 0.45 : 0.55),
+                    width: 0.8,
+                  ),
+                  color: dark
+                      ? colorScheme.surface.withValues(alpha: 0.18)
+                      : Colors.white.withValues(alpha: 0.12),
                 ),
-                content,
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GlassEdgePainter extends CustomPainter {
-  final double radius;
-  final bool dark;
-  final double progress;
-
-  _GlassEdgePainter({
-    required this.radius,
-    required this.dark,
-    required this.progress,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, size.width, size.height),
-      Radius.circular(radius),
-    );
-
-    // 上缘高光
-    final highlight = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.center,
-        colors: [
-          Colors.white.withValues(alpha: dark ? 0.20 : 0.85),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-      ).createShader(rect.outerRect);
-    canvas.drawRRect(rect.deflate(0.6), highlight);
-
-    // 下缘内阴影 + 外描边
-    final edge = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..shader = LinearGradient(
-        begin: Alignment.center,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.black.withValues(alpha: 0.0),
-          Colors.black.withValues(alpha: dark ? 0.28 : 0.10),
-        ],
-      ).createShader(rect.outerRect);
-    canvas.drawRRect(rect.deflate(0.5), edge);
-
-    // 斜向镜面高光：玻璃的关键观感，一次绘制零额外开销
-    canvas.save();
-    canvas.clipRRect(rect);
-    // 高光沿对角线缓慢扫过，形成“液体”流动感
-    final shift = (progress * 2 - 0.5);
-    final specularRect = Rect.fromLTWH(-size.width * shift, 0, size.width, size.height);
-    final specular = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        stops: const [0.0, 0.42, 0.52, 1.0],
-        colors: [
-          Colors.white.withValues(alpha: dark ? 0.05 : 0.22),
-          Colors.white.withValues(alpha: dark ? 0.02 : 0.10),
-          Colors.white.withValues(alpha: 0.0),
-          Colors.white.withValues(alpha: dark ? 0.03 : 0.06),
-        ],
-      ).createShader(
-        Rect.fromLTWH(0, 0, size.width, size.height),
-      );
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), specular);
-    canvas.restore();
-
-    // 边缘雾化：上下缘各叠一层极淡底色，模拟渐进模糊（零额外图层）
-    canvas.save();
-    canvas.clipRRect(rect);
-    final hazeRect = Rect.fromLTWH(0, 0, size.width, size.height);
-    final topHaze = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.center,
-        colors: [
-          Colors.white.withValues(alpha: dark ? 0.06 : 0.16),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-      ).createShader(hazeRect);
-    canvas.drawRect(hazeRect, topHaze);
-    final bottomHaze = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.center,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.black.withValues(alpha: 0.0),
-          Colors.black.withValues(alpha: dark ? 0.16 : 0.05),
-        ],
-      ).createShader(hazeRect);
-    canvas.drawRect(hazeRect, bottomHaze);
-    canvas.restore();
-
-    // 整圈极淡描边，让边缘更“玻璃”
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = (dark ? Colors.white : Colors.black)
-          .withValues(alpha: dark ? 0.10 : 0.06);
-    canvas.drawRRect(rect.deflate(0.5), outline);
-  }
-
-  @override
-  bool shouldRepaint(covariant _GlassEdgePainter old) =>
-      old.radius != radius || old.dark != dark || old.progress != progress;
-}
-
-/// 背景玻璃层：模糊 + 渐变 + 缓慢流动的镜面高光（手写，无第三方组件）。
-/// 参数固定，选中变化时不重建；只有高光位置在动画。
-class _GlassLayer extends StatefulWidget {
-  final bool dark;
-  final double radius;
-
-  const _GlassLayer({required this.dark, required this.radius});
-
-  @override
-  State<_GlassLayer> createState() => _GlassLayerState();
-}
-
-class _GlassLayerState extends State<_GlassLayer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 9),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = widget.dark;
-    final radius = widget.radius;
-    final colorScheme = Theme.of(context).colorScheme;
-    return RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: dark
-                    ? [
-                        colorScheme.surface.withValues(alpha: 0.66),
-                        colorScheme.surface.withValues(alpha: 0.44),
-                      ]
-                    : [
-                        Colors.white.withValues(alpha: 0.58),
-                        Colors.white.withValues(alpha: 0.38),
-                      ],
-              ),
-            ),
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) => CustomPaint(
-                painter: _GlassEdgePainter(
-                  radius: radius,
-                  dark: dark,
-                  progress: _controller.value,
+                child: SizedBox(
+                  height: height,
+                  child: Row(
+                    children: [
+                      for (final item in items)
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: item.onTap,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  item.icon,
+                                  size: 21,
+                                  color: item.selected
+                                      ? colorScheme.primary
+                                      : colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: item.selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: item.selected
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                child: const SizedBox.expand(),
+                ),
               ),
             ),
           ),

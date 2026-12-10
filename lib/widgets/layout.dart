@@ -7,6 +7,7 @@ import 'package:adguard_home_manager/widgets/glass_nav_bar.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/config/app_screens.dart';
 import 'package:adguard_home_manager/providers/servers_provider.dart';
+import 'package:adguard_home_manager/widgets/wallpaper_background.dart';
 
 class Layout extends StatefulWidget {
   const Layout({super.key});
@@ -19,6 +20,7 @@ class _LayoutState extends State<Layout> {
   PageController? _pageController;
   int _index = 0;
   int _screenCount = 0;
+  List<Widget> _pages = const [];
 
   @override
   void dispose() {
@@ -39,18 +41,32 @@ class _LayoutState extends State<Layout> {
         if (controller != null && controller.hasClients) {
           controller.animateToPage(
             index,
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOut,
           );
         }
       });
     }
   }
 
+  void _select(int index) {
+    final appConfigProvider =
+        Provider.of<AppConfigProvider>(context, listen: false);
+    appConfigProvider.setSelectedScreen(index);
+    _index = index;
+    final controller = _pageController;
+    if (controller != null && controller.hasClients) {
+      controller.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final serversProvider = Provider.of<ServersProvider>(context);
-    // 只订阅 selectedScreen，避免壁纸/图表等无关通知触发整页重建
     final selectedScreen = context.select<AppConfigProvider, int>(
       (provider) => provider.selectedScreen,
     );
@@ -67,71 +83,93 @@ class _LayoutState extends State<Layout> {
       _screenCount = screens.length;
       _pageController?.dispose();
       _pageController = null;
+      _pages = [
+        for (final screen in screens)
+          _KeepAlivePage(child: RepaintBoundary(child: screen.child)),
+      ];
     }
 
     final currentIndex =
         selectedScreen < screens.length ? selectedScreen : 0;
     _ensureController(currentIndex);
 
-    String translatedName(String key) {
-      switch (key) {
-        case 'home':
-          return l10n.home;
-        case 'settings':
-          return l10n.settings;
-        case 'logs':
-          return l10n.logs;
-        case 'filters':
-          return l10n.filters;
-        default:
-          return '';
-      }
-    }
-
-    // 悬浮底栏会盖住页面底部，这里统一给内容补一段底部内边距。
     final mediaQuery = MediaQuery.of(context);
     final bottomInset = mediaQuery.padding.bottom +
         GlassNavBar.height +
         GlassNavBar.margin * 2;
 
     return OverlayStyle(
-      child: Scaffold(
-        extendBody: true,
-        body: MediaQuery(
-          data: mediaQuery.copyWith(
-            padding: mediaQuery.padding.copyWith(bottom: bottomInset),
-          ),
-          child: PageView(
-            controller: _pageController,
-            // 贴手的原生手感：clamping + 页面吸附
-            physics: const PageScrollPhysics(
-              parent: ClampingScrollPhysics(),
+      child: BackdropGroup(
+        child: Scaffold(
+          backgroundColor: wallpaperScaffoldColor(context),
+          extendBody: true,
+          body: MediaQuery(
+            data: mediaQuery.copyWith(
+              padding: mediaQuery.padding.copyWith(bottom: bottomInset),
             ),
-            allowImplicitScrolling: true,
-            onPageChanged: (index) {
-              _index = index;
-              appConfigProvider.setSelectedScreen(index);
-            },
-            children: [
-              for (final screen in screens)
-                RepaintBoundary(child: screen.child),
-            ],
+            child: PageView(
+              controller: _pageController,
+              // 与过滤器内部 TabBarView 完全一致的滑动物理
+              allowImplicitScrolling: true,
+              onPageChanged: (index) {
+                _index = index;
+                appConfigProvider.setSelectedScreen(index);
+              },
+              children: _pages,
+            ),
           ),
-        ),
-        bottomNavigationBar: RepaintBoundary(
-          child: GlassNavBar(
-          items: [
-            for (final entry in screens.asMap().entries)
-              GlassNavItem(
-                icon: entry.value.icon,
-                label: translatedName(entry.value.name),
-                selected: currentIndex == entry.key,
-                onTap: () => appConfigProvider.setSelectedScreen(entry.key),
-              ),
-          ],
+          bottomNavigationBar: RepaintBoundary(
+            child: GlassNavBar(
+              items: [
+                for (final entry in screens.asMap().entries)
+                  GlassNavItem(
+                    icon: entry.value.icon,
+                    label: _label(entry.value.name, l10n),
+                    selected: currentIndex == entry.key,
+                    onTap: () => _select(entry.key),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// 访问过的页面保活，切回时不重建。
+class _KeepAlivePage extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAlivePage({required this.child});
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+String _label(String name, AppLocalizations l10n) {
+  switch (name) {
+    case 'home':
+      return l10n.home;
+    case 'logs':
+      return l10n.logs;
+    case 'filters':
+      return l10n.filters;
+    case 'settings':
+      return l10n.settings;
+    default:
+      return name;
   }
 }
