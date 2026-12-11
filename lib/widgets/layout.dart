@@ -7,7 +7,11 @@ import 'package:adguard_home_manager/widgets/glass_nav_bar.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/config/app_screens.dart';
 import 'package:adguard_home_manager/providers/servers_provider.dart';
+import 'package:adguard_home_manager/providers/logs_provider.dart';
+import 'package:adguard_home_manager/providers/filtering_provider.dart';
 import 'package:adguard_home_manager/widgets/wallpaper_background.dart';
+import 'package:adguard_home_manager/services/update_service.dart';
+import 'package:adguard_home_manager/widgets/update_dialog.dart';
 
 class Layout extends StatefulWidget {
   const Layout({super.key});
@@ -20,7 +24,48 @@ class _LayoutState extends State<Layout> {
   PageController? _pageController;
   int _index = 0;
   int _screenCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkUpdateOnLaunch();
+  }
+
+  /// 启动 3 秒后检查更新，有新版本就自动弹出提示
+  void _checkUpdateOnLaunch() {
+    Future<void>.delayed(const Duration(seconds: 3), () async {
+      if (!mounted) return;
+      final service = UpdateService();
+      if (!await service.isCheckEnabled()) return;
+      final result = await service.checkForUpdate();
+      final info = result.info;
+      if (info == null || !mounted) return;
+      final ignored = await service.ignoredVersion();
+      if (info.latest == ignored || !mounted) return;
+      availableUpdate.value = info;
+      await showUpdateDialog(context, info);
+    });
+  }
   List<Widget> _pages = const [];
+
+  bool _warmedUp = false;
+
+  /// 首帧后延迟预热其它页签的数据：页面本身仍按需构建，
+  /// 只把网络请求提前，首次切过去时数据已经在了。
+  void _warmUpOtherTabs() {
+    if (_warmedUp) return;
+    _warmedUp = true;
+    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+      if (!mounted) return;
+      try {
+        Provider.of<LogsProvider>(context, listen: false).fetchLogs();
+        Provider.of<FilteringProvider>(context, listen: false)
+            .fetchFilters(showLoading: false);
+      } catch (_) {
+        // 未登录/无服务器时忽略
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -92,6 +137,7 @@ class _LayoutState extends State<Layout> {
     final currentIndex =
         selectedScreen < screens.length ? selectedScreen : 0;
     _ensureController(currentIndex);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _warmUpOtherTabs());
 
     final mediaQuery = MediaQuery.of(context);
     final bottomInset = mediaQuery.padding.bottom +

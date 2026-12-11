@@ -12,6 +12,7 @@ import 'package:adguard_home_manager/widgets/layout.dart';
 import 'package:adguard_home_manager/widgets/miuix_theme_scope.dart';
 import 'package:adguard_home_manager/widgets/wallpaper_background.dart';
 
+import 'package:adguard_home_manager/services/update_service.dart';
 import 'package:adguard_home_manager/providers/logs_provider.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/providers/dns_provider.dart';
@@ -156,6 +157,7 @@ class Main extends StatelessWidget {
         ),
         home: const Layout(),
       );
+
       },
     );
   }

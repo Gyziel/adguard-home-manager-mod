@@ -2,6 +2,8 @@ package com.liuzq2002.adguard_home_manager
 
 import android.app.LocaleManager
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -57,6 +59,27 @@ class MainActivity: FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getApplicationLocale" -> result.success(getApplicationLocale())
+                "getVersionName" -> {
+                    try {
+                        val info = packageManager.getPackageInfo(packageName, 0)
+                        result.success(info.versionName)
+                    } catch (e: Exception) {
+                        result.error("VERSION_FAILED", e.message, null)
+                    }
+                }
+                "openUrl" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrEmpty()) {
+                        result.error("INVALID_URL", "url is null or empty", null)
+                    } else {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("NO_ACTIVITY", e.message, null)
+                        }
+                    }
+                }
                 "setApplicationLocale" -> {
                     setApplicationLocale(call.argument<String>("tag"))
                     result.success(null)
@@ -277,8 +300,10 @@ class MainActivity: FlutterActivity() {
     private var lastWallpaperError: String = ""
 
     private fun copySystemWallpaperWithRoot(out: File): String? {
-        // 先试应用缓存目录；不行再退到外部私有目录（/sdcard/Android/data/<pkg>/files）
+        // 先用公共临时目录（部分系统的 SELinux 策略不允许 su 写应用私有目录），
+        // 再退回应用缓存和外部私有目录
         val targets = listOfNotNull(
+            File("/data/local/tmp/agh_wallpaper.png"),
             out,
             File(getExternalFilesDir(null) ?: cacheDir, "system_wallpaper.png"),
         )

@@ -1,8 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:adguard_home_manager/l10n/app_localizations.dart';
 
 import 'package:adguard_home_manager/screens/settings/dns/dns.dart';
+import 'package:adguard_home_manager/services/update_service.dart';
+import 'package:adguard_home_manager/widgets/update_dialog.dart';
+import 'package:adguard_home_manager/widgets/glass_dialog.dart';
 import 'package:adguard_home_manager/widgets/section_label.dart';
 import 'package:adguard_home_manager/widgets/custom_list_tile.dart';
 import 'package:adguard_home_manager/functions/snackbar.dart';
@@ -31,6 +35,66 @@ class _SettingsWidgetState extends State<Settings> {
   bool _proxyUrlSaving = false;
   bool _diagLoading = true;
   bool _cleaningAdCache = false;
+  bool _checkingUpdate = false;
+  bool _updateCheckEnabled = true;
+
+  Future<void> _setUpdateCheckEnabled(bool enabled) async {
+    setState(() => _updateCheckEnabled = enabled);
+    await UpdateService().setCheckEnabled(enabled);
+  }
+
+  Future<void> _handleCheckUpdate(bool isZh) async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    final result = await UpdateService().checkForUpdate();
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+
+    if (result.failed) {
+      showGlassDialogBox(
+        context: context,
+        builder: (ctx) => glassAlertDialog(
+          title: Text(isZh ? '检查更新' : 'Check for updates'),
+          content: Text(
+            isZh ? '检查失败，请检查网络后重试' : 'Check failed, please retry',
+            style: const TextStyle(fontSize: 15),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final info = result.info;
+    if (info == null) {
+      showGlassDialogBox(
+        context: context,
+        builder: (ctx) => glassAlertDialog(
+          title: Text(isZh ? '检查更新' : 'Check for updates'),
+          content: Text(
+            isZh
+                ? '当前已是最新版本（v${info?.current ?? kAppVersion}）'
+                : 'You are on the latest version (v${info?.current ?? kAppVersion})',
+            style: const TextStyle(fontSize: 15),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    await showUpdateDialog(context, info);
+  }
   bool _restoringRules = false;
   Map<String, dynamic> _diag = {
     'running': false,
@@ -48,6 +112,10 @@ class _SettingsWidgetState extends State<Settings> {
     super.initState();
     _loadProxyUrl();
     _loadDiagnostics();
+    UpdateService().isCheckEnabled().then((enabled) {
+      if (!mounted) return;
+      setState(() => _updateCheckEnabled = enabled);
+    });
   }
 
   @override
@@ -742,6 +810,45 @@ class _SettingsWidgetState extends State<Settings> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.chevron_right_rounded),
+          ),
+          CustomListTile(
+            icon: Icons.system_update_rounded,
+            title: isZh ? '检查更新' : 'Check for updates',
+            subtitle: _checkingUpdate
+                ? (isZh ? '正在检查…' : 'Checking…')
+                : (isZh
+                    ? '当前版本 v${kAppVersion.isEmpty ? '…' : kAppVersion}'
+                    : 'Current version v${kAppVersion.isEmpty ? '…' : kAppVersion}'),
+            onTap: _checkingUpdate ? null : () => _handleCheckUpdate(isZh),
+            trailing: _checkingUpdate
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : ValueListenableBuilder<UpdateInfo?>(
+                    valueListenable: availableUpdate,
+                    builder: (context, info, _) {
+                      if (info == null) {
+                        return const Icon(Icons.chevron_right_rounded);
+                      }
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.error,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.chevron_right_rounded),
+                        ],
+                      );
+                    },
+                  ),
           ),
           if (serversProvider.selectedServer != null &&
               statusProvider.serverStatus != null &&
