@@ -54,6 +54,23 @@ class StatusProvider with ChangeNotifier {
     return _currentDeadline;
   }
 
+  /// 上一次通知时的关键字段快照，用来跳过内容没变的重建
+  String? _lastStatusSignature;
+
+  String _signatureOf(ServerStatus data) {
+    final stats = data.stats;
+    return [
+      stats.numDnsQueries,
+      stats.numBlockedFiltering,
+      data.timeGeneralDisabled,
+      data.disabledUntil?.millisecondsSinceEpoch,
+      data.generalEnabled,
+      data.filteringEnabled,
+      data.serverVersion,
+      data.dhcpAvailable,
+    ].join('|');
+  }
+
   void setServerStatusData({
     required ServerStatus data,
   }) {
@@ -63,6 +80,12 @@ class StatusProvider with ChangeNotifier {
         data.disabledUntil != null) {
       startCountdown(data.disabledUntil!);
     }
+    // 轮询每秒都会进来，字段没变化就不通知，避免整页无意义重建
+    final signature = _signatureOf(data);
+    if (signature == _lastStatusSignature) {
+      return;
+    }
+    _lastStatusSignature = signature;
     notifyListeners();
   }
 
@@ -153,44 +176,6 @@ class StatusProvider with ChangeNotifier {
 
         if (result.successful == true) {
           _serverStatus!.filteringEnabled = newStatus;
-          notifyListeners();
-          return true;
-        } else {
-          return false;
-        }
-
-      case 'safeBrowsing':
-        _protectionsManagementProcess.add('safeBrowsing');
-        notifyListeners();
-
-        final result = await _serversProvider!.apiClient2!
-            .updateSafeBrowsing(enable: newStatus);
-
-        _protectionsManagementProcess = _protectionsManagementProcess
-            .where((e) => e != 'safeBrowsing')
-            .toList();
-
-        if (result.successful == true) {
-          _serverStatus!.safeBrowsingEnabled = newStatus;
-          notifyListeners();
-          return true;
-        } else {
-          return false;
-        }
-
-      case 'parentalControl':
-        _protectionsManagementProcess.add('parentalControl');
-        notifyListeners();
-
-        final result = await _serversProvider!.apiClient2!
-            .updateParentalControl(enable: newStatus);
-
-        _protectionsManagementProcess = _protectionsManagementProcess
-            .where((e) => e != 'parentalControl')
-            .toList();
-
-        if (result.successful == true) {
-          _serverStatus!.parentalControlEnabled = newStatus;
           notifyListeners();
           return true;
         } else {
